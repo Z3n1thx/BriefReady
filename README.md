@@ -3,7 +3,7 @@
 
 BriefReady turns one client message into a source-linked review, an editable scope brief, a checklist and up to five initial client questions. It is designed for freelancers and small studios preparing estimates.
 
-[Open the website](https://briefready-hijack-wcc.politeflamingo2048.chatgpt.site) · [Source repository](https://github.com/Z3n1thx/BriefReady)
+[Open the live website on Vercel](https://brief-ready-hazel-one.vercel.app) · [Source repository](https://github.com/Z3n1thx/BriefReady)
 
 ## Try the central workflow
 
@@ -30,7 +30,7 @@ npm run build
 npm run preview
 ~~~
 
-Serve the contents of dist over HTTPS. For Vercel, import this repository with the Vite preset, use npm run build and the dist output directory. The Sites manifest only identifies the hosted project. It contains no credentials.
+The production website is hosted on [Vercel](https://brief-ready-hazel-one.vercel.app). The Vite build runs with `npm run build` and publishes `dist`. For a separate deployment, import this repository into Vercel using the Vite preset.
 
 ## Validation
 
