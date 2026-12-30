@@ -125,3 +125,79 @@ test("exact phrase tag and conflict, safe text and no outgoing requests", async 
   await expect(page.locator(".tasks")).not.toContainText("payments");
   expect(requests).toEqual([]);
 });
+test("export all three outputs without private notes", async ({ page }) => {
+  await salon(page);
+  await page.locator("summary").click();
+  await page.getByLabel("Reviewer notes").fill("Do not export this note");
+  await button(page, "View outputs").click();
+  for (const label of ["Brief", "Checklist", "Questions"]) {
+    await button(page, label).click();
+    if (label === "Questions") {
+      const draft = page.getByLabel(label, { exact: true });
+      await draft.fill((await draft.inputValue()) + "\nEdited question");
+    }
+    const download = page.waitForEvent("download");
+    await button(page, "Save text").click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("BriefReady-" + label + ".txt");
+    const stream = await file.createReadStream();
+    let content = "";
+    for await (const data of stream) content += data.toString();
+    expect(content).not.toContain("Do not export this note");
+    if (label === "Brief")
+      expect(content).toContain("Client will supply the photos");
+    if (label === "Questions") expect(content).toContain("Edited question");
+    if (label === "Checklist")
+      expect(content).toEqual(
+        "☐ Three-page salon website\n☐ Appointment booking\n☐ WhatsApp button",
+      );
+  }
+  await page.reload();
+  await expect(page.getByLabel("Client request")).toHaveValue("");
+});
+test("phone layout, help and all example requests", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await button(page, "Review request").click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  for (const name of ["Privacy", "How it works"]) {
+    await button(page, name).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await button(page, "Dark mode").click();
+  await expect(button(page, "Light mode")).toBeVisible();
+  const fits = async () =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  await fits();
+  for (const [name, task, count] of [
+    ["Salon website", "WhatsApp button", 3],
+    ["Café launch", "Google Maps", 4],
+    ["Logo design", "Logo", 1],
+    ["Conflicting payments", "Appointment booking", 2],
+  ] as const) {
+    await button(page, "Try an example").click();
+    await button(page, name).click();
+    await button(page, "Review request").click();
+    await expect(page.locator("article").first()).toBeVisible();
+    await fits();
+    await page
+      .locator(".filters button")
+      .filter({ hasText: "Unclear" })
+      .click();
+    await expect(page.locator("article").first()).toContainText("Unclear");
+    await button(page, "View outputs").click();
+    await button(page, "Checklist").click();
+    await expect(page.getByRole("checkbox")).toHaveCount(count);
+    await expect(page.locator(".tasks")).toContainText(task);
+    await fits();
+    await button(page, "Clear").click();
+    await button(page, "Clear all").click();
+  }
+  expect(errors).toEqual([]);
+});

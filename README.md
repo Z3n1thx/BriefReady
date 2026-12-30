@@ -36,8 +36,8 @@ The production website is hosted on [Vercel](https://brief-ready-hazel-one.verce
 
 Run npm test for Vitest. After npm run build, run npm run e2e with Google Chrome installed. Playwright starts the preview on 127.0.0.1 port 4260.
 
-- 30 unit tests include 24 fictional requests, four per category, plus repeated offsets, stale sources, the salon case, payment evidence, negative lists and named pages.
-- Four Chrome tests cover keyboard submission, editing and copying, mobile reply/undo/clear, blocked clipboard, phrase tagging, safe text display, conflict highlights and request monitoring. Copy success uses an isolated clipboard stub.
+- 37 unit tests include a core set of 24 fictional requests across six categories. Additional checks cover source offsets, payment conflicts, exclusions, optional features, existing sites, page names, formatted budgets and dates.
+- Six Chrome tests cover all four examples, keyboard submission, editing, copying, text downloads, private notes, mobile layout, reply and undo, blocked clipboard, phrase tagging, safe text display, conflict highlights and request monitoring. Copy success uses an isolated clipboard stub.
 - These are development fixtures. The proposed blind evaluation, coverage target and timed five-person study remain unmeasured.
 
 ## Implementation and boundaries
@@ -53,6 +53,7 @@ The app never submits the message to a backend or stores drafts in URLs or brows
 - Implemented the complete request, evidence, review and export flow from the Round 1 proposal.
 - Included booking comparison, payment contradiction checks, reply preview and one-step undo early. Further testing is planned for Round 3.
 - Added mobile layout, dark mode, example requests, text exports and clipboard fallback.
+- Preserved punctuation in amounts and deadlines, and improved how the rules interpret optional features, negative lists and additions to existing websites.
 
 ## Team and assistance
 

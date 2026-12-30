@@ -112,3 +112,54 @@ it("records an explicit page list", () => {
   const s = "A three-page website. Pages: Home, Services and Contact.";
   expect(analyze(s).find((f) => f.id === "pages")?.status).toBe("Confirmed");
 });
+describe("Final submission checks", () => {
+  const check = (source: string) => {
+    const rows = analyze(source);
+    expect(rows.every((f) => supported(f, source))).toBe(true);
+    return outputs(rows, source);
+  };
+  it("preserves formatted budgets and launch years", () => {
+    const out = check("A website. Launch by June 15, 2027. Budget INR 25,000.");
+    expect(out.Brief).toContain("June 15, 2027");
+    expect(out.Brief).toContain("INR 25,000");
+    expect(check("Website budget ₹1,25,000.50.").Brief).toContain(
+      "₹1,25,000.50",
+    );
+  });
+  it("does not promise a group of optional features", () => {
+    const out = check("A website. Booking and payments are optional.");
+    expect(out.Checklist).toBe("☐ Website");
+    expect(out.Brief).toMatch(
+      /To be confirmed[\s\S]*Appointment booking[\s\S]*Payments/,
+    );
+  });
+  it("distinguishes a requested alternative from exclusions", () => {
+    const out = check("Create a website. No booking, just a WhatsApp button.");
+    expect(out.Checklist).toBe("☐ Website\n☐ WhatsApp button");
+    expect(out.Brief).toContain("Out of scope\n• Appointment booking");
+  });
+  it("keeps negative lists separate from the main deliverable", () => {
+    const out = check("A bakery website without login, booking or payments.");
+    expect(out.Checklist).toBe("☐ Bakery website");
+    expect(
+      out.Brief.split("Out of scope")[1].split("To be confirmed")[0],
+    ).toMatch(/Appointment booking[\s\S]*Payments[\s\S]*Login/);
+  });
+  it("detects payment conflicts within one sentence", () => {
+    const out = check(
+      "A salon website. No online payments, collect a deposit online.",
+    );
+    expect(out.Questions).toMatch(/^1\. Is the deposit/);
+    expect(out.Checklist).toBe("☐ Salon website");
+  });
+  it("treats the existing website as context for an addition", () => {
+    const out = check("Add booking to my salon website.");
+    expect(out.Checklist).toBe("☐ Appointment booking");
+    expect(out.Questions).toContain("reserve a slot");
+  });
+  it("keeps a logo for a website in the general project flow", () => {
+    const out = check("We need a logo for the website. No redesign needed.");
+    expect(out.Checklist).toBe("☐ Logo");
+    expect(out.Questions).toContain("files or formats");
+  });
+});

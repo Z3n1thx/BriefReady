@@ -95,9 +95,48 @@ const uncertain =
 const negative =
   /\b(?:no|not|never|without|exclude|excluding|avoid|except|skip|remove|unnecessary|don['’]t|won['’]t|cannot|can['’]t|doesn['’]t)\b/i;
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+// Split on language boundaries without losing the offsets of the original text.
+// Thousands separators, decimal points and the comma before a year are data.
+function* clauses(sentence: string) {
+  let start = 0;
+  for (const sep of sentence.matchAll(/,|\b(?:but|however|yet)\b/gi)) {
+    const end = sep.index!;
+    const before = sentence.slice(start, end);
+    const after = sentence.slice(end + sep[0].length);
+    if (sep[0] === ",") {
+      if (/\d$/.test(before) && /^\d/.test(after)) continue;
+      if (date.test(before) && /^\s*\d{4}\b/.test(after)) continue;
+      // A qualifier can cover several features, until another instruction starts.
+      if (
+        (negative.test(before) ||
+          uncertain.test(before) ||
+          /\bare (?:optional|not needed|not required)\b/i.test(after)) &&
+        !/^\s*(?:but|however|yet|just|only|instead|please|we|i|you|our|add|include|collect|offer|launch|build|create|show|need|allow|enable|use|no|skip|maybe|the client)\b/i.test(
+          after,
+        )
+      )
+        continue;
+    }
+    if (before.trim())
+      yield { text: before.trim(), offset: start + before.search(/\S/) };
+    start = end + sep[0].length;
+  }
+  const last = sentence.slice(start);
+  if (last.trim())
+    yield { text: last.trim(), offset: start + last.search(/\S/) };
+}
+
 export function analyze(source: string) {
   const rows: Finding[] = [];
-  const web = site.test(source) || count.test(source);
+  const assetOnly =
+    /\b(?:logo|banner|illustration|video|poster)(?: design)? for (?:my |the |our |a )?(?:[\w-]+ )?(?:website|site)\b/i.test(
+      source,
+    ) &&
+    !/\b(?:build|redesign|develop|launch)\b.{0,24}\b(?:website|site)\b/i.test(
+      source,
+    );
+  const web = !assetOnly && (site.test(source) || count.test(source));
   function missing(id: string, name: string, question: string, rank: number) {
     if (!rows.some((r) => r.id === id))
       rows.push({
@@ -111,19 +150,10 @@ export function analyze(source: string) {
         reason: "No supporting phrase in the request.",
       });
   }
-  for (const part of source.matchAll(/[^.!?;\n]+[?]?/g)) {
+  for (const part of source.matchAll(/(?:[^.!?;\n]|(?<=\d)\.(?=\d))+[?]?/g)) {
     const sentence = part[0];
-    // Keep a list under its original qualifier, including “no X, Y or Z”.
-    const list = /^(?:\s*(?:no|without|skip|exclude|maybe|optional)\b)/i.test(
-      sentence,
-    );
-    const qualifier = list
-      ? /(?:(?!\b(?:but|however|yet)\b).)+/gi
-      : /(?:(?!\b(?:but|however|yet)\b)[^,])+/gi;
-    for (const chunk of sentence.matchAll(qualifier)) {
-      const raw = chunk[0].trim();
-      if (!raw) continue;
-      const base = part.index! + chunk.index! + chunk[0].indexOf(raw);
+    for (const { text: raw, offset } of clauses(sentence)) {
+      const base = part.index! + offset;
       function add(
         id: string,
         name: string,
@@ -143,7 +173,14 @@ export function analyze(source: string) {
           lead
             .split(/\b(?:with|add|include|also|plus|we need|we want)\b/i)
             .pop() || "";
+        // A plural predicate can qualify the whole list, including the first item.
+        const sharedModifier =
+          /^(?:,|\s+(?:and|or)\s)[\w ,&-]{1,160}?\bare (optional|not needed|not required|excluded)\b/i.exec(
+            tail,
+          );
+        const shared = sharedModifier?.[1].toLowerCase();
         const excluded =
+          (shared !== undefined && shared !== "optional") ||
           negative.test(ctx) ||
           /^\s+(?:is |are )?(?:not (?:needed|required|wanted)|excluded|unnecessary)/i.test(
             tail,
@@ -153,12 +190,13 @@ export function analyze(source: string) {
           );
         const maybe =
           vague ||
+          shared === "optional" ||
           uncertain.test(lead) ||
           uncertain.test(phrase) ||
           /^(?: (?:is|are))? (?:optional|later|maybe|if possible|not sure|if needed)/i.test(
             tail,
           ) ||
-          (!excluded && /\bor\b/i.test(raw)) ||
+          (!excluded && /\bor\b/i.test(raw.split(/\bwithout\b/i)[0])) ||
           sentence.endsWith("?") ||
           (excluded && group !== "Work") ||
           /\b(?:existing|currently|already|used to)\b/i.test(raw);
@@ -212,7 +250,7 @@ export function analyze(source: string) {
         });
       }
       let m = raw.match(site);
-      if (m) {
+      if (m && web) {
         const item = m[0].replace(
           /^(?:a|the|my|our|for|your|new|a new|this|need|build|no|without|skip|simple|modern|page|to|on|redesign|an|create|want|of) /i,
           "",
@@ -226,7 +264,11 @@ export function analyze(source: string) {
           "site",
           capital(title),
           title,
-          "Work",
+          /\b(?:to|on|for|into) (?:my|the|our|an existing) (?:[\w-]+ )?(?:website|site)\b/i.test(
+            raw,
+          ) && !qty
+            ? "Detail"
+            : "Work",
           "What kind of website should we build?",
           1,
         );
@@ -353,7 +395,9 @@ export function analyze(source: string) {
           true,
         );
       if (
-        (m = raw.match(/(?:[$₹£€]\s?[\d.]+k?|\b(?:rs\.?|inr|usd)\s?[\d.]+k?)/i))
+        (m = raw.match(
+          /(?:[$₹£€]|\b(?:rs|inr|usd))\s?\d+(?:,\d{2,3})*(?:\.\d+)?k?\b/i,
+        ))
       )
         add(
           "budget",
